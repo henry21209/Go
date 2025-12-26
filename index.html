@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1132933-FinalTerm</title>
+    <style>
+        :root {
+            --board-color: #DCB35C; /* 榧木色 */
+            --wood-texture: repeating-linear-gradient(45deg, rgba(0,0,0,0.03) 0px, rgba(0,0,0,0.03) 2px, transparent 2px, transparent 4px);
+            --line-color: #443322;
+            --shadow-color: rgba(0, 0, 0, 0.4);
+            --bg-color: #e8e4d9; /* 榻榻米/和紙色調 */
+        }
+
+        body {
+            font-family: 'Microsoft JhengHei', 'Segoe UI', sans-serif;
+            /* 背景模擬和室榻榻米質感 */
+            background-color: var(--bg-color);
+            background-image: 
+                linear-gradient(335deg, rgba(0,0,0,0.03) 23px, transparent 23px),
+                linear-gradient(155deg, rgba(0,0,0,0.03) 23px, transparent 23px),
+                linear-gradient(335deg, rgba(0,0,0,0.03) 23px, transparent 23px),
+                linear-gradient(155deg, rgba(0,0,0,0.03) 23px, transparent 23px);
+            background-size: 58px 58px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #2c3e50;
+            user-select: none;
+        }
+
+        .game-wrapper {
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+            text-align: center;
+            max-width: 600px;
+            width: 95%;
+            border: 1px solid #dcdcdc;
+        }
+
+        h1 { 
+            margin: 0 0 20px 0; 
+            color: #2c3e50; 
+            font-weight: 800;
+            letter-spacing: 2px;
+            font-size: 1.8em;
+            border-bottom: 2px solid #DCB35C;
+            display: inline-block;
+            padding-bottom: 10px;
+        }
+
+        .status-bar {
+            background: #f8f9fa;
+            color: #444;
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 25px;
+            border-left: 5px solid #DCB35C;
+            font-size: 1.1em;
+            font-weight: bold;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: all 0.3s;
+        }
+        .status-bar.alert { background: #fee; border-color: #e74c3c; color: #c0392b; animation: shake 0.5s; }
+        .status-bar.finish { background: #e8f5e9; border-color: #27ae60; color: #27ae60; }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* 棋盤木紋質感 */
+        .board-container {
+            position: relative;
+            width: 450px;
+            height: 450px;
+            margin: 0 auto 25px auto;
+            background-color: var(--board-color);
+            /* 複合背景：木紋 + 格線 */
+            background-image: 
+                var(--wood-texture),
+                linear-gradient(var(--line-color) 1.5px, transparent 1.5px),
+                linear-gradient(90deg, var(--line-color) 1.5px, transparent 1.5px);
+            background-size: auto, 50px 50px, 50px 50px;
+            background-position: 0 0, 24px 24px, 24px 24px;
+            
+            /* 立體感 */
+            box-shadow: 
+                5px 5px 15px rgba(0,0,0,0.4), /* 陰影 */
+                inset 0 0 0 2px #5d4037, /* 內邊框 */
+                inset 5px 5px 20px rgba(255,255,255,0.2); /* 高光 */
+            border-radius: 3px;
+        }
+
+        .star-point {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #443322;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 0;
+            box-shadow: 0 1px 1px rgba(255,255,255,0.3);
+        }
+
+        #board-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 50px);
+            grid-template-rows: repeat(9, 50px);
+            width: 100%;
+            height: 100%;
+            position: relative;
+            z-index: 10;
+        }
+
+        .cell {
+            width: 50px; height: 50px;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; position: relative;
+        }
+
+        .game-active .cell:hover:not(.occupied)::after {
+            content: ''; width: 36px; height: 36px;
+            background: rgba(0,0,0,0.15); border-radius: 50%;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.2);
+        }
+        
+        body.busy, body.busy .cell { cursor: wait !important; }
+
+        /* 擬真棋子 */
+        .stone {
+            width: 44px; height: 44px;
+            border-radius: 50%;
+            position: absolute;
+            z-index: 20;
+            transition: transform 0.2s;
+            /* 棋子陰影，製造懸浮感 */
+            box-shadow: 2px 4px 6px rgba(0,0,0,0.5), inset -3px -3px 8px rgba(0,0,0,0.2);
+        }
+
+        /* 黑子：那智黑石質感 (消光黑帶微光) */
+        .stone.black {
+            background: radial-gradient(circle at 30% 30%, #555, #1a1a1a 40%, #000 90%);
+        }
+
+        /* 白子：蛤碁石質感 (微黃白，帶紋理) */
+        .stone.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #f0f0f0 40%, #ddd 90%);
+            border: 1px solid #ccc; /* 增加邊緣清晰度 */
+        }
+
+        /* 最後一手：紅色三角形標記 (更專業的感覺) */
+        .last-move::before {
+            content: ''; position: absolute;
+            width: 0; height: 0;
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-bottom: 10px solid #e74c3c;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -60%); /* 微調位置 */
+            z-index: 25;
+            filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5));
+        }
+
+        .atari-stone {
+            box-shadow: 0 0 10px 4px rgba(231, 76, 60, 0.8) !important;
+            animation: pulse-red 1.2s infinite;
+        }
+        @keyframes pulse-red {
+            0% { transform: scale(1); box-shadow: 0 0 10px 4px rgba(231, 76, 60, 0.8); }
+            50% { transform: scale(0.96); box-shadow: 0 0 15px 8px rgba(231, 76, 60, 0.4); }
+            100% { transform: scale(1); box-shadow: 0 0 10px 4px rgba(231, 76, 60, 0.8); }
+        }
+
+        .dying {
+            animation: vanish 0.4s forwards ease-in; z-index: 30;
+        }
+        @keyframes vanish {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.5; filter: blur(2px); }
+            100% { transform: scale(0); opacity: 0; }
+        }
+
+        /* 終局領地顯示 - 更柔和的色塊 */
+        .cell.winner-black::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.7); z-index: 5;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.9);
+        }
+        .cell.winner-black .stone.black { box-shadow: 0 0 15px rgba(255, 255, 255, 0.8); z-index: 22; }
+        .cell.winner-black .stone.white { opacity: 0.2; filter: grayscale(100%) blur(1px); }
+
+        .cell.winner-white::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.65); z-index: 5;
+            box-shadow: inset 0 0 15px rgba(255,255,255,1);
+        }
+        .cell.winner-white .stone.white { box-shadow: 0 0 15px rgba(0, 0, 0, 0.8); z-index: 22; }
+        .cell.winner-white .stone.black { opacity: 0.2; filter: grayscale(100%) blur(1px); }
+
+        .controls { 
+            margin-top: 20px; display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; 
+        }
+        
+        /* 按鈕樣式：極簡扁平風 */
+        button {
+            padding: 10px 20px; border: none; border-radius: 6px;
+            font-size: 15px; font-weight: 600; cursor: pointer;
+            transition: all 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            background: #34495e; color: #fff;
+        }
+        button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.15); }
+        button:active { transform: translateY(0); }
+        
+        .btn-reset { background: #27ae60; }
+        .btn-pass { background: #d35400; }
+        button:disabled { background: #bdc3c7; cursor: not-allowed; color: #7f8c8d; box-shadow: none; }
+        
+        select {
+            padding: 10px; border-radius: 6px; font-size: 15px; 
+            border: 1px solid #ccc; background: #fdfdfd; cursor: pointer;
+            color: #333; outline: none;
+        }
+
+        .score-board {
+            display: flex; justify-content: center; gap: 40px;
+            margin-top: 25px; padding-top: 20px; border-top: 1px solid #eee;
+        }
+        
+        .score-box {
+            display: flex; align-items: center; gap: 10px; font-size: 1.2em; font-weight: bold;
+        }
+        .score-indicator {
+            width: 20px; height: 20px; border-radius: 50%;
+            display: inline-block; border: 1px solid #ccc;
+        }
+        .ind-black { background: #000; }
+        .ind-white { background: #fff; }
+
+    </style>
+</head>
+<body>
+
+<div class="game-wrapper">
+    <h1>圍棋 9路對奕</h1>
+    
+    <div class="status-bar" id="status">新局開始：輪到黑棋</div>
+
+    <div class="board-container" id="boardContainer">
+        <div class="star-point" style="top: 125px; left: 125px;"></div>
+        <div class="star-point" style="top: 125px; left: 325px;"></div>
+        <div class="star-point" style="top: 225px; left: 225px;"></div>
+        <div class="star-point" style="top: 325px; left: 125px;"></div>
+        <div class="star-point" style="top: 325px; left: 325px;"></div>
+        
+        <div id="board-grid" class="game-active"></div>
+    </div>
+
+    <div class="controls">
+        <select id="handicapSelect">
+            <option value="0">分先 (無讓子)</option>
+            <option value="2">讓 2 子</option>
+            <option value="3">讓 3 子</option>
+            <option value="4">讓 4 子</option>
+            <option value="5">讓 5 子</option>
+        </select>
+        <button class="btn-reset" onclick="game.init()">新局</button>
+        <button onclick="game.undo()" id="btnUndo">悔棋</button>
+        <button class="btn-pass" onclick="game.pass()" id="btnPass">虛手 (Pass)</button>
+    </div>
+
+    <div class="score-board">
+        <div class="score-box">
+            <span class="score-indicator ind-black"></span>
+            黑棋: <span id="sB">0</span>
+        </div>
+        <div class="score-box">
+            <span class="score-indicator ind-white"></span>
+            白棋: <span id="sW">0</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+        if (type === 'place') { // 模擬落子聲 (短促木頭聲)
+            osc.type = 'sine'; osc.frequency.setValueAtTime(400, now);
+            osc.frequency.exponentialRampToValueAtTime(100, now + 0.08);
+            gain.gain.setValueAtTime(0.5, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+            osc.start(now); osc.stop(now + 0.1);
+        } else if (type === 'capture') { 
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(600, now);
+            osc.frequency.linearRampToValueAtTime(200, now + 0.2);
+            gain.gain.setValueAtTime(0.3, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+            osc.start(now); osc.stop(now + 0.2);
+        } else if (type === 'atari') {
+            osc.type = 'sine'; osc.frequency.setValueAtTime(500, now);
+            osc.frequency.setValueAtTime(500, now + 0.1);
+            gain.gain.setValueAtTime(0.2, now); osc.start(now); osc.stop(now + 0.2);
+        }
+    }
+
+    class GoGame {
+        constructor() {
+            this.size = 9;
+            this.isBusy = false;
+            this.init();
+        }
+
+        init() {
+            this.board = Array(9).fill().map(() => Array(9).fill(0));
+            this.currentPlayer = 1; 
+            this.history = [];
+            this.passes = 0;
+            this.gameOver = false;
+            this.koPoint = null;
+            this.atariPoints = new Set();
+            this.lastMove = null;
+            this.finalTerritory = null;
+            this.isBusy = false;
+            document.body.classList.remove('busy');
+
+            const handicap = parseInt(document.getElementById('handicapSelect').value);
+            this.applyHandicap(handicap);
+
+            this.updateUI();
+            this.updateScores();
+
+            if (handicap > 0) {
+                this.currentPlayer = 2; 
+                this.setStatus(`讓 ${handicap} 子局：輪到白棋 (電腦)`);
+                this.isBusy = true; 
+                document.body.classList.add('busy');
+                setTimeout(() => this.aiMove(), 800);
+            } else {
+                this.setStatus("新局開始：輪到黑棋 (User)");
+            }
+        }
+
+        applyHandicap(h) {
+            const stones = [];
+            if (h >= 2) stones.push({r:2, c:6}, {r:6, c:2}); 
+            if (h >= 3) stones.push({r:6, c:6}); 
+            if (h === 4) {
+                 stones.length = 0;
+                 stones.push({r:2, c:2}, {r:2, c:6}, {r:6, c:2}, {r:6, c:6});
+            }
+            if (h === 5) {
+                stones.length = 0;
+                stones.push({r:2, c:2}, {r:2, c:6}, {r:6, c:2}, {r:6, c:6}, {r:4, c:4});
+            }
+            stones.forEach(p => this.board[p.r][p.c] = 1);
+        }
+
+        async play(r, c) {
+            if (this.isBusy || this.gameOver || this.board[r][c] !== 0) return;
+            if (this.currentPlayer !== 1) return;
+
+            this.isBusy = true;
+            document.body.classList.add('busy');
+
+            const error = this.checkRules(r, c, this.currentPlayer);
+            if (error) {
+                this.setStatus(error, true);
+                this.isBusy = false;
+                document.body.classList.remove('busy');
+                return;
+            }
+
+            await this.executeMove(r, c);
+            
+            if (!this.gameOver && this.currentPlayer === 2) {
+                this.setStatus("電腦計算中...");
+                setTimeout(() => this.aiMove(), 500);
+            } else {
+                this.isBusy = false;
+                document.body.classList.remove('busy');
+                this.setStatus("輪到黑棋");
+            }
+        }
+
+        async executeMove(r, c) {
+            const nextBoard = this.board.map(row => [...row]);
+            nextBoard[r][c] = this.currentPlayer;
+            const capturedStones = this.findCaptures(nextBoard, 3 - this.currentPlayer);
+
+            this.history.push({
+                board: JSON.stringify(this.board),
+                player: this.currentPlayer,
+                ko: this.koPoint
+            });
+
+            playSound('place');
+            this.board[r][c] = this.currentPlayer;
+            this.lastMove = {r, c};
+            this.passes = 0;
+
+            if (capturedStones.length > 0) {
+                playSound('capture');
+                capturedStones.forEach(pt => {
+                    const cell = document.querySelector(`.cell[data-r="${pt.r}"][data-c="${pt.c}"] .stone`);
+                    if (cell) cell.classList.add('dying');
+                });
+                await new Promise(resolve => setTimeout(resolve, 350));
+                capturedStones.forEach(pt => this.board[pt.r][pt.c] = 0);
+                
+                if (capturedStones.length === 1 && this.countLiberties(r, c, this.board) === 1) {
+                    this.koPoint = capturedStones[0];
+                } else {
+                    this.koPoint = null;
+                }
+            } else {
+                this.koPoint = null;
+            }
+
+            this.checkAtari();
+            this.currentPlayer = 3 - this.currentPlayer;
+            this.updateUI();
+            this.updateScores();
+        }
+
+        checkRules(r, c, player) {
+            if (this.koPoint && r === this.koPoint.r && c === this.koPoint.c) return "禁著點：打劫 (Ko)";
+            const tempBoard = this.board.map(row => [...row]);
+            tempBoard[r][c] = player;
+            const captures = this.findCaptures(tempBoard, 3 - player);
+            if (captures.length > 0) return null; 
+            if (this.countLiberties(r, c, tempBoard) === 0) return "禁著點：自殺";
+            return null;
+        }
+
+        findCaptures(board, targetPlayer) {
+            let dead = [];
+            let visited = Array(9).fill().map(() => Array(9).fill(false));
+            for (let r=0; r<9; r++) {
+                for (let c=0; c<9; c++) {
+                    if (board[r][c] === targetPlayer && !visited[r][c]) {
+                        const group = this.getGroup(r, c, board);
+                        group.forEach(p => visited[p.r][p.c] = true);
+                        if (this.getGroupLiberties(group, board) === 0) dead.push(...group);
+                    }
+                }
+            }
+            return dead;
+        }
+
+        getGroup(r, c, board) {
+            const player = board[r][c];
+            let group = [];
+            let stack = [{r, c}];
+            let visited = new Set([`${r},${c}`]);
+            while(stack.length) {
+                const cur = stack.pop();
+                group.push(cur);
+                [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr, dc]) => {
+                    const nr=cur.r+dr, nc=cur.c+dc;
+                    if(nr>=0 && nr<9 && nc>=0 && nc<9 && board[nr][nc]===player && !visited.has(`${nr},${nc}`)) {
+                        visited.add(`${nr},${nc}`);
+                        stack.push({r:nr, c:nc});
+                    }
+                });
+            }
+            return group;
+        }
+
+        getGroupLiberties(group, board) {
+            let liberties = new Set();
+            group.forEach(p => {
+                [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr, dc]) => {
+                    const nr=p.r+dr, nc=p.c+dc;
+                    if(nr>=0 && nr<9 && nc>=0 && nc<9 && board[nr][nc]===0) liberties.add(`${nr},${nc}`);
+                });
+            });
+            return liberties.size;
+        }
+
+        countLiberties(r, c, board) { return this.getGroupLiberties(this.getGroup(r, c, board), board); }
+
+        checkAtari() {
+            this.atariPoints.clear();
+            let isAtari = false;
+            let visited = Array(9).fill().map(() => Array(9).fill(false));
+            for(let r=0; r<9; r++) {
+                for(let c=0; c<9; c++) {
+                    if (this.board[r][c] !== 0 && !visited[r][c]) {
+                        const group = this.getGroup(r, c, this.board);
+                        group.forEach(p => visited[p.r][p.c] = true);
+                        if (this.getGroupLiberties(group, this.board) === 1) {
+                            group.forEach(p => this.atariPoints.add(`${p.r},${p.c}`));
+                            if (this.board[r][c] === (3 - this.currentPlayer)) isAtari = true;
+                        }
+                    }
+                }
+            }
+            if (isAtari) playSound('atari');
+        }
+
+        updateUI() {
+            const grid = document.getElementById('board-grid');
+            grid.innerHTML = ''; 
+            for (let r=0; r<9; r++) {
+                for (let c=0; c<9; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    
+                    if (this.gameOver && this.finalTerritory) {
+                        if (this.finalTerritory[r][c] === 1) cell.classList.add('winner-black');
+                        if (this.finalTerritory[r][c] === 2) cell.classList.add('winner-white');
+                    }
+
+                    const val = this.board[r][c];
+                    if (val !== 0) {
+                        cell.classList.add('occupied');
+                        const stone = document.createElement('div');
+                        stone.className = `stone ${val===1?'black':'white'}`;
+                        if (this.lastMove && this.lastMove.r === r && this.lastMove.c === c) stone.classList.add('last-move');
+                        if (this.atariPoints.has(`${r},${c}`) && !this.gameOver) stone.classList.add('atari-stone');
+                        cell.appendChild(stone);
+                    }
+                    cell.onclick = () => this.play(r, c);
+                    grid.appendChild(cell);
+                }
+            }
+        }
+
+        setStatus(msg, isAlert=false) {
+            const el = document.getElementById('status');
+            el.innerHTML = msg;
+            el.className = isAlert ? 'status-bar alert' : (this.gameOver ? 'status-bar finish' : 'status-bar');
+            if(isAlert) setTimeout(() => el.classList.remove('alert'), 500);
+        }
+
+        analyzeTerritory() {
+            let territoryOwner = Array(9).fill().map(() => Array(9).fill(0)); 
+            let visited = Array(9).fill().map(() => Array(9).fill(false));
+
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    if (this.board[r][c] === 0 && !visited[r][c]) {
+                        const region = [];
+                        let stack = [{r, c}];
+                        let touchesBlack = false;
+                        let touchesWhite = false;
+                        visited[r][c] = true;
+
+                        while (stack.length > 0) {
+                            const cur = stack.pop();
+                            region.push(cur);
+                            [[0,1], [0,-1], [1,0], [-1,0]].forEach(([dr, dc]) => {
+                                const nr = cur.r + dr, nc = cur.c + dc;
+                                if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
+                                    if (this.board[nr][nc] === 1) touchesBlack = true;
+                                    else if (this.board[nr][nc] === 2) touchesWhite = true;
+                                    else if (!visited[nr][nc]) {
+                                        visited[nr][nc] = true;
+                                        stack.push({r: nr, c: nc});
+                                    }
+                                }
+                            });
+                        }
+
+                        let owner = 0;
+                        if (touchesBlack && !touchesWhite) owner = 1; 
+                        else if (touchesWhite && !touchesBlack) owner = 2; 
+                        else owner = 3; 
+                        region.forEach(p => territoryOwner[p.r][p.c] = owner);
+                    }
+                }
+            }
+            return territoryOwner;
+        }
+
+        removeDeadStones() {
+            let territoryMap = this.analyzeTerritory();
+            let deadStones = [];
+            let visitedGroups = Array(9).fill().map(() => Array(9).fill(false));
+
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    if (this.board[r][c] !== 0 && !visitedGroups[r][c]) {
+                        const player = this.board[r][c];
+                        const group = this.getGroup(r, c, this.board);
+                        group.forEach(p => visitedGroups[p.r][p.c] = true);
+
+                        let hasEyeSpace = false;
+                        let touchesNeutral = false;
+                        
+                        group.forEach(p => {
+                            [[0,1], [0,-1], [1,0], [-1,0]].forEach(([dr, dc]) => {
+                                const nr = p.r + dr, nc = p.c + dc;
+                                if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
+                                    if (this.board[nr][nc] === 0) {
+                                        const owner = territoryMap[nr][nc];
+                                        if (owner === player) hasEyeSpace = true; 
+                                        if (owner === 3) touchesNeutral = true;
+                                    }
+                                }
+                            });
+                        });
+
+                        if (!hasEyeSpace && !touchesNeutral) {
+                            deadStones.push(...group);
+                        }
+                    }
+                }
+            }
+
+            if (deadStones.length > 0) {
+                deadStones.forEach(p => this.board[p.r][p.c] = 0);
+                return true; 
+            }
+            return false;
+        }
+
+        async aiMove() {
+            if (this.gameOver || this.currentPlayer !== 2) {
+                this.isBusy = false;
+                document.body.classList.remove('busy');
+                return;
+            }
+
+            const moves = [];
+            const PASS_SCORE = -10;
+            
+            // 偵測救子
+            let endangeredLiberties = new Set();
+            for(let r=0; r<9; r++) {
+                for(let c=0; c<9; c++) {
+                    if (this.board[r][c] === 2) { 
+                        const group = this.getGroup(r, c, this.board);
+                        if (this.getGroupLiberties(group, this.board) === 1) {
+                            const neighbors = [[0,1],[0,-1],[1,0],[-1,0]];
+                            group.forEach(p => {
+                                neighbors.forEach(([dr, dc]) => {
+                                    const nr=p.r+dr, nc=p.c+dc;
+                                    if(nr>=0 && nr<9 && nc>=0 && nc<9 && this.board[nr][nc]===0) {
+                                        endangeredLiberties.add(`${nr},${nc}`);
+                                    }
+                                });
+                            });
+                        }
+                    }
+                }
+            }
+
+            for(let r=0; r<9; r++) {
+                for(let c=0; c<9; c++) {
+                    if(this.board[r][c]===0 && !this.checkRules(r, c, 2)) {
+                        let score = Math.random() * 5; 
+                        const tempBoard = this.board.map(row=>[...row]);
+                        tempBoard[r][c] = 2;
+
+                        const captures = this.findCaptures(tempBoard, 1);
+                        if (captures.length > 0) score += 50 + (captures.length * 5); 
+
+                        if (endangeredLiberties.has(`${r},${c}`)) {
+                            const newLiberties = this.countLiberties(r, c, tempBoard);
+                            if (newLiberties > 1) score += 200; 
+                            else score -= 50;
+                        }
+
+                        const myLiberties = this.countLiberties(r, c, tempBoard);
+                        if (myLiberties === 1) {
+                            if (captures.length < 2) score -= 500;
+                        } else if (myLiberties === 2) score -= 50; 
+                        else score += 5;
+
+                        if ([2,6].includes(r) && [2,6].includes(c)) score += 3;
+                        if (r===4 && c===4) score += 3;
+
+                        let myNeighbors = 0;
+                        [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr,dc])=>{
+                            const nr=r+dr, nc=c+dc;
+                            if(nr>=0&&nr<9&&nc>=0&&nc<9 && this.board[nr][nc]===2) myNeighbors++;
+                        });
+                        if (myNeighbors === 4) score -= 100;
+
+                        moves.push({r, c, score});
+                    }
+                }
+            }
+
+            if (moves.length > 0) {
+                moves.sort((a,b) => b.score - a.score);
+                const bestMove = moves[0];
+                if (bestMove.score < PASS_SCORE) {
+                    this.pass();
+                } else {
+                    await this.executeMove(bestMove.r, bestMove.c);
+                }
+            } else {
+                this.pass();
+            }
+
+            if (!this.gameOver) {
+                this.isBusy = false;
+                document.body.classList.remove('busy');
+                this.setStatus("輪到黑棋");
+            }
+        }
+
+        pass() {
+            if (this.gameOver) return;
+            this.passes++;
+            this.setStatus(`${this.currentPlayer===1?'黑':'白'}棋 虛手 (Pass)`);
+            this.history.push({board:JSON.stringify(this.board), player:this.currentPlayer});
+            
+            if (this.passes >= 2) {
+                this.endGame();
+                return;
+            }
+            this.currentPlayer = 3 - this.currentPlayer;
+            
+            if (this.currentPlayer === 2) {
+                this.isBusy = true;
+                document.body.classList.add('busy');
+                setTimeout(() => this.aiMove(), 500);
+            } else {
+                this.isBusy = false;
+                document.body.classList.remove('busy');
+                this.setStatus("輪到黑棋");
+            }
+        }
+
+        undo() {
+            if (this.isBusy || this.history.length < 2 || this.gameOver) return;
+            this.history.pop();
+            const prev = this.history.pop();
+            this.board = JSON.parse(prev.board);
+            this.currentPlayer = 1;
+            this.passes = 0;
+            this.gameOver = false;
+            this.finalTerritory = null;
+            this.atariPoints.clear();
+            this.updateUI();
+            this.setStatus("已悔棋");
+        }
+
+        updateScores() {
+            let b=0, w=0;
+            this.board.forEach(row => row.forEach(c => {
+                if(c===1) b++; else if(c===2) w++;
+            }));
+            document.getElementById('sB').innerText = b;
+            document.getElementById('sW').innerText = w;
+        }
+
+        endGame() {
+            this.gameOver = true;
+            this.isBusy = false;
+            document.body.classList.remove('busy');
+            
+            // 兩次死棋移除，確保清理乾淨
+            this.removeDeadStones(); 
+            this.removeDeadStones(); 
+            
+            let b = 0, w = 0;
+            this.finalTerritory = Array(9).fill().map(() => Array(9).fill(0));
+            let visited = Array(9).fill().map(() => Array(9).fill(false));
+            
+            for(let r=0; r<9; r++) {
+                for(let c=0; c<9; c++) {
+                    if (this.board[r][c] === 1) {
+                        b++;
+                        this.finalTerritory[r][c] = 1;
+                    }
+                    else if (this.board[r][c] === 2) {
+                        w++;
+                        this.finalTerritory[r][c] = 2;
+                    }
+                    else if (!visited[r][c]) {
+                        const region = [];
+                        let stack = [{r,c}];
+                        let touchesB = false, touchesW = false;
+                        visited[r][c] = true;
+                        while(stack.length) {
+                            const cur = stack.pop();
+                            region.push(cur);
+                            [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr, dc]) => {
+                                const nr=cur.r+dr, nc=cur.c+dc;
+                                if(nr>=0&&nr<9&&nc>=0&&nc<9) {
+                                    if(this.board[nr][nc]===1) touchesB=true;
+                                    else if(this.board[nr][nc]===2) touchesW=true;
+                                    else if(!visited[nr][nc]) {
+                                        visited[nr][nc]=true;
+                                        stack.push({r:nr, c:nc});
+                                    }
+                                }
+                            });
+                        }
+                        if (touchesB && !touchesW) {
+                            b += region.length;
+                            region.forEach(p => this.finalTerritory[p.r][p.c] = 1);
+                        } else if (touchesW && !touchesB) {
+                            w += region.length;
+                            region.forEach(p => this.finalTerritory[p.r][p.c] = 2);
+                        }
+                    }
+                }
+            }
+            this.updateUI();
+            let msg = `遊戲結束! 黑:${b} 白:${w}。<br>`;
+            msg += b > w ? '🏆 黑棋勝!' : (w > b ? '💻 白棋勝!' : '🤝 和局');
+            this.setStatus(msg, false);
+            document.getElementById('status').classList.add('finish');
+        }
+    }
+
+    const game = new GoGame();
+</script>
+</body>
+</html>
